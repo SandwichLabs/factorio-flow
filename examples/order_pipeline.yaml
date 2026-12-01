@@ -1,0 +1,40 @@
+title: Order pipeline
+groups:
+  core: {label: "VPC · us-east-1"}
+nodes:
+  web:      {kind: client,   label: Web app,        rate: 4/s}
+  mobile:   {kind: client,   label: Mobile app,     rate: 3/s}
+  gw:       {kind: gateway,  label: API gateway,    group: core}
+  orders:   {kind: service,  label: orders-svc,     capacity: 10/s, group: core}
+  db:       {kind: database, label: orders-db (Postgres), group: core}
+  bus:      {kind: queue,    label: order-events (Kafka), group: core}
+  billing:  {kind: worker,   label: billing-worker, capacity: 4/s}
+  email:    {kind: worker,   label: email-worker,   capacity: 6/s}
+  ledger:   {kind: database, label: ledger}
+edges:
+  - web -> gw:        {msg: HTTP request}
+  - mobile -> gw:     {msg: HTTP request}
+  - gw -> orders:     {msg: CreateOrder}
+  - orders -> db:     {msg: INSERT}
+  - orders -> bus:    {msg: OrderCreated, kind: async}
+  - bus -> billing:   {msg: OrderCreated, kind: stream}
+  - bus -> email:     {msg: OrderCreated, kind: stream}
+  - billing -> ledger: {msg: INSERT}
+timeline:
+  - at: 1s
+    caption: "Steady state: 7 orders/s fan out through Kafka"
+  - at: 6s
+    fail: billing
+  - at: 6s
+    caption: "billing-worker crashes: its partition backs up, Kafka absorbs the burst"
+  - at: 6s
+    focus: bus
+    until: 14s
+  - at: 14s
+    recover: billing
+  - at: 14s
+    caption: "billing recovers and drains the backlog at full capacity"
+video:
+  duration: 22s
+  fps: 30
+  resolution: 1920x1080

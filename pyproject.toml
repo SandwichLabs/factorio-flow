@@ -1,0 +1,22 @@
+[project]
+name = "factorio-flow"
+version = "0.1.0"
+description = "Just-for-fun experiment: render distributed-system diagrams and animations with a real Factorio factory"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Zac Orndorff" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+factorio-flow = "factorio_flow:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
