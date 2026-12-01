@@ -56,7 +56,7 @@ def cmd_scene(a) -> int:
     meta = json.loads((src / "scene.json").read_text())
     out = Path(a.out)
     mode = "still" if out.suffix.lower() == ".png" else "video"
-    res = [int(v) for v in a.resolution.split("x")]
+    res = [int(v) for v in (a.resolution or ("1080x1920" if a.director else "1920x1080")).split("x")]
     w, h = meta["size"]
     zoom = min(res[0] / (32 * w), res[1] / (32 * h))
     every = a.every or meta.get("every", 2)
@@ -66,7 +66,7 @@ def cmd_scene(a) -> int:
     start = max(2, int((a.at if mode == "still" else meta.get("warmup", 0)) * 60))
     cap = {"mode": mode, "dir": rel, "start_tick": start, "every": every,
            "frames": int(duration * 60 / every), "res": res, "zoom": round(zoom, 4),
-           "position": meta["center"]}
+           "position": meta["center"], "director": bool(a.director)}
     rt = runner.runtime_dir(PROJECT_ROOT)
     dst = rt / "scenarios" / f"ffs_{a.name}"
     if dst.exists():
@@ -115,7 +115,9 @@ def main() -> int:
     sc.add_argument("--at", type=float, default=30, help="still: game second to capture")
     sc.add_argument("--duration", type=float)
     sc.add_argument("--every", type=int, help="ticks between frames (2 = realtime at 30fps)")
-    sc.add_argument("--resolution", default="1920x1080")
+    sc.add_argument("--resolution", help="WxH (default 1920x1080, or 1080x1920 with --director)")
+    sc.add_argument("--director", action="store_true",
+                    help="portrait reel: event-driven camera that pans to the action, with pinned annotations")
     sc.add_argument("--keep-frames", action="store_true")
     sc.add_argument("--no-audio", action="store_true", help="skip the generated soundtrack")
     sc.set_defaults(fn=cmd_scene)

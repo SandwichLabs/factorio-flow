@@ -24,6 +24,7 @@
 -- maths, building, crafting, draining and deconstruction are all the game.
 
 local CAP = require("capture")
+local DIR = CAP.director and require("director") or nil  -- portrait reel camera
 
 local CFG = {
   target = 30,
@@ -290,7 +291,7 @@ local function build()
   end
 
   -- annotations
-  text(s, "Horizontal pod autoscaling, built in Factorio", -40, -15, C.white, 3)
+  storage.title = text(s, "Horizontal pod autoscaling, built in Factorio", -40, -15, C.white, 3)
   storage.caption = text(s, "", -40, -13.0, C.warn, 1.8)
   text(s, "ingress queue (requests)", -40, -4.7, C.dim, 1.3)
   text(s, "service bus", -4, -1.6, C.dim, 1.3)
@@ -308,12 +309,15 @@ local function build()
   -- chart frame
   storage.chart = {x0 = -40, y0 = 11, w = 40, h = 10, last = nil}
   local ch = storage.chart
+  ch.hidden = CAP.director  -- the reel has its own pinned HUD instead
+  if not ch.hidden then
   rendering.draw_rectangle{surface = s, color = {0.25, 0.25, 0.25}, width = 2, filled = false,
     left_top = {ch.x0, ch.y0}, right_bottom = {ch.x0 + ch.w, ch.y0 + ch.h}}
   text(s, "backlog (ingress + bus)", ch.x0 + 0.3, ch.y0 - 1.6, C.depth, 1.3)
   text(s, "desired replicas", ch.x0 + 15, ch.y0 - 1.6, C.desired, 1.3)
   text(s, "running pods", ch.x0 + 25, ch.y0 - 1.6, C.running, 1.3)
   text(s, "missed / window", ch.x0 + 33, ch.y0 - 1.6, C.missed, 1.3)
+  end
 
   storage.rate, storage.tokens, storage.lane, storage.requeue, storage.requeued = 0, 0, 1, 0, 0
   text(s, "unserved → retry chest (missed)", 31.6, -1.6, C.missed, 1.1)
@@ -339,6 +343,7 @@ end
 -- laid onto exact video timestamps; live audio capture wouldn't stay in sync)
 local function event(tick, kind, arg)
   helpers.write_file(CAP.dir .. "/events.tsv", string.format("%d\t%s\t%s\n", tick, kind, tostring(arg or "")), true)
+  if DIR then DIR.on_event(tick, kind, arg) end
 end
 
 -- ------------------------------------------------------------ pod lifecycle
@@ -462,6 +467,8 @@ local function visuals(tick)
   local b_live = missed >= 1
   storage.script_depth = queue_depth()
   local running = count("running")
+  storage.vis = {depth = depth, missed = missed, running = running,
+    winner = (b_live and db >= da) and "missed wins" or "backlog wins"}
   storage.hud.text = string.format("load %.1f req/s  ·  backlog %d  ·  missed %d  ·  desired %d  ·  running %d",
     storage.rate, depth, missed, storage.desired, running)
   storage.hud2.text = string.format("served %.1f resp/s  ·  by backlog %d  ·  by missed %s  →  %s",
@@ -478,7 +485,7 @@ local function visuals(tick)
     running = ch.y0 + ch.h - ch.h * running / CFG.max,
     missed = ch.y0 + ch.h - ch.h * math.min(1, missed / 40),
   }
-  if ch.last then
+  if ch.last and not ch.hidden then
     for k, col in pairs({depth = C.depth, desired = C.desired, running = C.running, missed = C.missed}) do
       rendering.draw_line{surface = storage.s, color = col, width = 3,
         from = {ch.last.x, ch.last[k]}, to = {px, pt[k]}}
@@ -494,13 +501,23 @@ end
 
 -- ------------------------------------------------------------------ tick
 local function shot(tick)
-  game.take_screenshot{surface = storage.s, position = CAP.position, resolution = CAP.res, zoom = CAP.zoom,
+  local pos, zoom = CAP.position, CAP.zoom
+  if DIR then pos, zoom = DIR.update(tick) end
+  game.take_screenshot{surface = storage.s, position = pos, resolution = CAP.res, zoom = zoom,
     path = string.format("%s/f_%06d.jpg", CAP.dir, math.floor((tick - CAP.start_tick) / CAP.every)),
     show_gui = false, show_entity_info = true, hide_clouds = true, hide_fog = true, daytime = 0,
     force_render = true, quality = 92, anti_alias = true}
 end
 
-script.on_init(build)
+script.on_init(function()
+  build()
+  if DIR then
+    DIR.init(CAP, storage.s)
+    -- the landscape chrome lives at fixed world positions; the director pins
+    -- its own title/annotation/HUD to the frame instead
+    for _, o in ipairs({storage.title, storage.caption, storage.hud, storage.hud2, storage.clock}) do o.visible = false end
+  end
+end)
 
 script.on_event(defines.events.on_player_created, function(e)
   local p = game.get_player(e.player_index)

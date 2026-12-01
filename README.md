@@ -45,6 +45,7 @@ uv run factorio-flow render examples/order_pipeline.yaml -o out/order_pipeline.p
 uv run factorio-flow render examples/order_pipeline.yaml -o out/order_pipeline.mp4   # animation
 uv run factorio-flow scene autoscale -o out/autoscale.mp4                            # HPA demo
 uv run factorio-flow scene autoscale -o out/autoscale_t40.png --at 40                # one frame
+uv run factorio-flow scene autoscale --director -o out/autoscale_reel.mp4         # 9:16 reel, camera follows the action
 ```
 
 ## How it runs
